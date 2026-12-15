@@ -1,0 +1,153 @@
+---
+# Shell environment for VMs: fish (+ pure prompt, autopair), fzf, neovim, atuin.
+# Usage: ansible-playbook -i inventory.ini playbook.yml -K
+- name: Set up shell environment
+  hosts: vms
+  vars:
+    atuin_version: "18.23.0"
+    nvim_version: "v0.12.7"          # Debian/Ubuntu only; their packaged neovim is too old for lazy.nvim
+    make_fish_default_shell: true
+    fisher_plugins:
+      - jorgebucaran/fisher
+      - pure-fish/pure
+      - jorgebucaran/autopair.fish
+    home: "{{ ansible_env.HOME }}"
+    atuin_bin: "{{ ansible_env.HOME }}/.atuin/bin/atuin"
+    nvim_arch: "{{ 'arm64' if ansible_architecture in ['aarch64', 'arm64'] else 'x86_64' }}"
+
+  tasks:
+    # ---------- packages ----------
+    - name: Install packages (non-Debian distros)
+      become: true
+      ansible.builtin.package:
+        name: [curl, git, fish, fzf, neovim]
+        state: present
+      when: ansible_os_family != "Debian"
+
+    - name: Install packages (Debian/Ubuntu)
+      become: true
+      ansible.builtin.apt:
+        name: [curl, git, fish, fzf, tar]
+        state: present
+        update_cache: true
+      when: ansible_os_family == "Debian"
+
+    - name: Install neovim release tarball (Debian/Ubuntu)
+      when: ansible_os_family == "Debian"
+      become: true
+      block:
+        - name: Download and unpack neovim {{ nvim_version }}
+          ansible.builtin.unarchive:
+            src: "https://github.com/neovim/neovim/releases/download/{{ nvim_version }}/nvim-linux-{{ nvim_arch }}.tar.gz"
+            dest: /opt
+            remote_src: true
+            creates: "/opt/nvim-linux-{{ nvim_arch }}/bin/nvim"
+        - name: Link nvim into PATH
+          ansible.builtin.file:
+            src: "/opt/nvim-linux-{{ nvim_arch }}/bin/nvim"
+            dest: /usr/local/bin/nvim
+            state: link
+
+    # ---------- fish ----------
+    - name: Create fish config directories
+      ansible.builtin.file:
+        path: "{{ home }}/.config/fish/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: ["", conf.d, functions]
+
+    - name: Write fish config.fish
+      ansible.builtin.copy:
+        src: files/fish/config.fish
+        dest: "{{ home }}/.config/fish/config.fish"
+        mode: "0644"
+
+    - name: Copy fish functions
+      ansible.builtin.copy:
+        src: files/fish/functions/
+        dest: "{{ home }}/.config/fish/functions/"
+        mode: "0644"
+
+    - name: Install fisher and plugins (pure prompt, autopair)
+      ansible.builtin.shell: |
+        curl -sL https://raw.githubusercontent.com/jorgebucaran/fisher/main/functions/fisher.fish | source
+        and fisher install {{ fisher_plugins | join(' ') }}
+      args:
+        executable: /usr/bin/fish
+        creates: "{{ home }}/.config/fish/functions/fisher.fish"
+
+    - name: Find fish binary
+      ansible.builtin.command: which fish
+      register: fish_path
+      changed_when: false
+
+    - name: Make fish the login shell
+      become: true
+      ansible.builtin.user:
+        name: "{{ ansible_user_id }}"
+        shell: "{{ fish_path.stdout }}"
+      when: make_fish_default_shell
+
+    # ---------- atuin ----------
+    - name: Install Atuin {{ atuin_version }} into ~/.atuin/bin
+      ansible.builtin.shell: >
+        curl --proto '=https' --tlsv1.2 -LsSf
+        https://github.com/atuinsh/atuin/releases/download/v{{ atuin_version }}/atuin-installer.sh | sh
+      args:
+        creates: "{{ atuin_bin }}"
+
+    - name: Create Atuin config directory
+      ansible.builtin.file:
+        path: "{{ home }}/.config/atuin"
+        state: directory
+        mode: "0755"
+
+    - name: Write Atuin config
+      ansible.builtin.copy:
+        src: files/atuin/config.toml
+        dest: "{{ home }}/.config/atuin/config.toml"
+        mode: "0600"
+
+    - name: Put Atuin on fish PATH
+      ansible.builtin.copy:
+        dest: "{{ home }}/.config/fish/conf.d/atuin.env.fish"
+        mode: "0644"
+        content: |
+          source "$HOME/.atuin/bin/env.fish"
+
+    - name: Check which bash/zsh rc files exist
+      ansible.builtin.stat:
+        path: "{{ home }}/{{ item }}"
+      loop: [.bashrc, .zshrc]
+      register: rc_files
+
+    - name: Hook Atuin into bash/zsh
+      ansible.builtin.blockinfile:
+        path: "{{ item.stat.path }}"
+        marker: "# {mark} ANSIBLE MANAGED: atuin"
+        block: |
+          . "$HOME/.atuin/bin/env"
+          eval "$(atuin init {{ item.item | regex_replace('^\.(\w+)rc$', '\1') }})"
+      loop: "{{ rc_files.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: item.stat.exists
+
+    # ---------- neovim ----------
+    - name: Create nvim config directory
+      ansible.builtin.file:
+        path: "{{ home }}/.config/nvim"
+        state: directory
+        mode: "0755"
+
+    - name: Copy nvim config and plugin lockfile
+      ansible.builtin.copy:
+        src: "files/nvim/{{ item }}"
+        dest: "{{ home }}/.config/nvim/{{ item }}"
+        mode: "0644"
+      loop: [init.lua, lazy-lock.json]
+      register: nvim_cfg
+
+    - name: Install nvim plugins at the locked versions
+      ansible.builtin.command: nvim --headless "+Lazy! restore" +qa
+      when: nvim_cfg.changed
