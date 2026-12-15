@@ -53,18 +53,16 @@
         state: directory
         mode: "0755"
       loop: ["", conf.d, functions]
+      tags :
+        - fish
 
     - name: Write fish config.fish
       ansible.builtin.copy:
         src: files/fish/config.fish
         dest: "{{ home }}/.config/fish/config.fish"
         mode: "0644"
-
-    - name: Copy fish functions
-      ansible.builtin.copy:
-        src: files/fish/functions/
-        dest: "{{ home }}/.config/fish/functions/"
-        mode: "0644"
+      tags:
+        - fish
 
     - name: Install fisher and plugins (pure prompt, autopair)
       ansible.builtin.shell: |
@@ -73,18 +71,22 @@
       args:
         executable: /usr/bin/fish
         creates: "{{ home }}/.config/fish/functions/fisher.fish"
+      tags:
+        - fish
 
     - name: Find fish binary
       ansible.builtin.command: which fish
       register: fish_path
       changed_when: false
+      tags:
+        - fish
+    
+    - name: Alert user to make shell default
+      ansible.builtin.debug:
+        msg: "Run following to make fish default shell: chsh -s $(which fish)"
+      tags:
+        - fish
 
-    - name: Make fish the login shell
-      become: true
-      ansible.builtin.user:
-        name: "{{ ansible_user_id }}"
-        shell: "{{ fish_path.stdout }}"
-      when: make_fish_default_shell
 
     # ---------- atuin ----------
     - name: Install Atuin {{ atuin_version }} into ~/.atuin/bin
@@ -127,6 +129,8 @@
         path: "{{ home }}/.config/nvim"
         state: directory
         mode: "0755"
+      tags:
+        - nvim
 
     - name: Copy nvim config and plugin lockfile
       ansible.builtin.copy:
@@ -135,7 +139,11 @@
         mode: "0644"
       loop: [init.lua, lazy-lock.json]
       register: nvim_cfg
+      tags:
+        - nvim
 
     - name: Install nvim plugins at the locked versions
       ansible.builtin.command: nvim --headless "+Lazy! restore" +qa
       when: nvim_cfg.changed
+      tags:
+        - nvim
