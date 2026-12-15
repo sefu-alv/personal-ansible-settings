@@ -1,8 +1,6 @@
 ---
-# Shell environment for VMs: fish (+ pure prompt, autopair), fzf, neovim, atuin.
-# Usage: ansible-playbook -i inventory.ini playbook.yml -K
 - name: Set up shell environment
-  hosts: vms
+  hosts: local
   vars:
     atuin_version: "18.23.0"
     nvim_version: "v0.12.7"          # Debian/Ubuntu only; their packaged neovim is too old for lazy.nvim
@@ -95,18 +93,24 @@
         https://github.com/atuinsh/atuin/releases/download/v{{ atuin_version }}/atuin-installer.sh | sh
       args:
         creates: "{{ atuin_bin }}"
+      tags:
+        - atuin
 
     - name: Create Atuin config directory
       ansible.builtin.file:
         path: "{{ home }}/.config/atuin"
         state: directory
         mode: "0755"
+      tags:
+        - atuin
 
     - name: Write Atuin config
       ansible.builtin.copy:
         src: files/atuin/config.toml
         dest: "{{ home }}/.config/atuin/config.toml"
         mode: "0600"
+      tags:
+        - atuin
 
     - name: Put Atuin on fish PATH
       ansible.builtin.copy:
@@ -114,24 +118,8 @@
         mode: "0644"
         content: |
           source "$HOME/.atuin/bin/env.fish"
-
-    - name: Check which bash/zsh rc files exist
-      ansible.builtin.stat:
-        path: "{{ home }}/{{ item }}"
-      loop: [.bashrc, .zshrc]
-      register: rc_files
-
-    - name: Hook Atuin into bash/zsh
-      ansible.builtin.blockinfile:
-        path: "{{ item.stat.path }}"
-        marker: "# {mark} ANSIBLE MANAGED: atuin"
-        block: |
-          . "$HOME/.atuin/bin/env"
-          eval "$(atuin init {{ item.item | regex_replace('^\.(\w+)rc$', '\1') }})"
-      loop: "{{ rc_files.results }}"
-      loop_control:
-        label: "{{ item.item }}"
-      when: item.stat.exists
+      tags:
+        - atuin
 
     # ---------- neovim ----------
     - name: Create nvim config directory
