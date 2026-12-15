@@ -36,10 +36,41 @@
     - name: Install packages (Debian/Ubuntu)
       become: true
       ansible.builtin.apt:
-        name: [curl, git, fish, fzf, tar]
+        name: [curl, git, fish, fzf, tar, eza, bat, fastfetch]
         state: present
         update_cache: true
       when: ansible_os_family == "Debian"
+
+    - name: Install nerd font (debian-based)
+      become: true
+      when: ansible_facts['os_family'] == "Debian"
+      tags:
+        - fish
+      block:
+        - name: Install font dependencies
+          ansible.builtin.apt:
+            name:
+              - unzip
+              - fontconfig
+            state: present
+
+        - name: Create font directory
+          ansible.builtin.file:
+            path: /usr/local/share/fonts/FantasqueSansMono
+            state: directory
+            mode: '0755'
+
+        - name: Download and extract nerd font
+          ansible.builtin.unarchive:
+            src: https://github.com/ryanoasis/nerd-fonts/releases/latest/download/FantasqueSansMono.zip
+            dest: /usr/local/share/fonts/FantasqueSansMono
+            remote_src: true
+            creates: /usr/local/share/fonts/FantasqueSansMono/FantasqueSansMNerdFont-Regular.ttf
+          register: nerd_font_install
+
+        - name: Refresh font cache
+          ansible.builtin.command: fc-cache -f
+          when: nerd_font_install.changed
 
     - name: Install nvim (non-Debian)
       become: true
