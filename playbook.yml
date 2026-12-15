@@ -21,6 +21,10 @@
         name: [curl, git, fish, fzf, neovim]
         state: present
       when: ansible_os_family != "Debian"
+      tags:
+        - fish
+        - atuin
+        - nvim
 
     - name: Install packages (Debian/Ubuntu)
       become: true
@@ -30,21 +34,14 @@
         update_cache: true
       when: ansible_os_family == "Debian"
 
-    - name: Install neovim release tarball (Debian/Ubuntu)
-      when: ansible_os_family == "Debian"
+    - name: Install nvim (non-Debian)
       become: true
-      block:
-        - name: Download and unpack neovim {{ nvim_version }}
-          ansible.builtin.unarchive:
-            src: "https://github.com/neovim/neovim/releases/download/{{ nvim_version }}/nvim-linux-{{ nvim_arch }}.tar.gz"
-            dest: /opt
-            remote_src: true
-            creates: "/opt/nvim-linux-{{ nvim_arch }}/bin/nvim"
-        - name: Link nvim into PATH
-          ansible.builtin.file:
-            src: "/opt/nvim-linux-{{ nvim_arch }}/bin/nvim"
-            dest: /usr/local/bin/nvim
-            state: link
+      ansible.builtin.package:
+        name: neovim
+        state: present
+      when: ansible_os_family == "Debian"
+      tags:
+        - nvim
 
     # ---------- fish ----------
     - name: Create fish config directories
@@ -55,6 +52,8 @@
       loop: ["", conf.d, functions]
       tags :
         - fish
+        - nvim
+        - atuin
 
     - name: Write fish config.fish
       ansible.builtin.copy:
@@ -78,6 +77,15 @@
       ansible.builtin.command: which fish
       register: fish_path
       changed_when: false
+      tags:
+        - fish
+
+    - name: Configure Fish aliases
+      ansible.builtin.copy:
+        dest: "{{ home }}/.config/fish/conf.d/aliases.fish"
+        mode: "0644"
+        content: |
+          alias ls='ls -1 --color=auto'
       tags:
         - fish
     
@@ -124,6 +132,17 @@
         - atuin
 
     # ---------- neovim ----------
+
+    - name: Config local fish PATH
+      ansible.builtin.copy:
+        dest: "{{ home }}/.config/fish/conf.d/local-path.fish"
+        mode: "0644"
+        content: |
+          fish_add_path $HOME/.local/bin
+      tags:
+        - fish
+        - nvim
+
     - name: Create nvim config directory
       ansible.builtin.file:
         path: "{{ home }}/.config/nvim"
@@ -143,7 +162,12 @@
         - nvim
 
     - name: Install nvim plugins at the locked versions
-      ansible.builtin.command: nvim --headless "+Lazy! restore" +qa
-      when: nvim_cfg.changed
+      ansible.builtin.command:
+        argv:
+          - nvim 
+          - --headless 
+          - "+Lazy! restore" 
+          - +qa
       tags:
         - nvim
+
