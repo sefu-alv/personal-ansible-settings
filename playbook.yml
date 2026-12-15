@@ -1,4 +1,3 @@
----
 - name: Set up shell environment
   hosts: local
   vars:
@@ -18,13 +17,21 @@
     - name: Install packages (non-Debian distros)
       become: true
       ansible.builtin.package:
-        name: [curl, git, fish, fzf, neovim]
+        name: [curl, git, fish, fzf, neovim, eza, bat, fastfetch]
         state: present
       when: ansible_os_family != "Debian"
       tags:
         - fish
         - atuin
         - nvim
+    - name: Install nerd font (arch-based)
+      become: true
+      ansible.builtin.package:
+        name: ttf-fantasque-nerd
+        state: present
+      when: ansible_facts['os_family'] == "Archlinux"
+      tags: 
+        - fish
 
     - name: Install packages (Debian/Ubuntu)
       become: true
@@ -42,7 +49,6 @@
       when: ansible_os_family == "Debian"
       tags:
         - nvim
-
     # ---------- fish ----------
     - name: Create fish config directories
       ansible.builtin.file:
@@ -63,6 +69,15 @@
       tags:
         - fish
 
+    - name: Copy fish configuration files
+      ansible.builtin.copy:
+        src: files/fish/conf.d/
+        dest: "{{ home }}/.config/fish/conf.d/"
+        mode: "0644"
+        directory_mode: "0755"
+      tags:
+        - fish
+
     - name: Install fisher and plugins (pure prompt, autopair)
       ansible.builtin.shell: |
         curl -sL https://raw.githubusercontent.com/jorgebucaran/fisher/main/functions/fisher.fish | source
@@ -80,15 +95,7 @@
       tags:
         - fish
 
-    - name: Configure Fish aliases
-      ansible.builtin.copy:
-        dest: "{{ home }}/.config/fish/conf.d/aliases.fish"
-        mode: "0644"
-        content: |
-          alias ls='ls -1 --color=auto'
-      tags:
-        - fish
-    
+
     - name: Alert user to make shell default
       ansible.builtin.debug:
         msg: "Run following to make fish default shell: chsh -s $(which fish)"

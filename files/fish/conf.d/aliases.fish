@@ -1,0 +1,34 @@
+
+# File listings
+if type -q eza
+    alias ls='eza --icons=auto --group-directories-first -la'
+    alias ll='eza -lh --icons=auto --group-directories-first --git'
+    alias la='eza -lah --icons=auto --group-directories-first --git'
+    alias lt='eza --tree --level=2 --icons=auto'
+    alias l.="eza -a | grep -e '^\.'"
+end
+
+# File viewing
+if type -q bat
+    alias cat='bat --paging=never'
+end
+
+# Navigation
+alias ..='cd ..'
+alias ...='cd ../..'
+alias ....='cd ../../..'
+
+# Colors
+alias grep='grep --color=auto'
+alias diff='diff --color=auto'
+
+# Editor
+alias d ='nvim'
+
+# Git
+alias gs='git status'
+alias ga='git add'
+alias gc='git commit'
+alias gp='git push'
+alias gl='git log --oneline --graph --decorate'
+
