@@ -36,7 +36,7 @@
     - name: Install packages (Debian/Ubuntu)
       become: true
       ansible.builtin.apt:
-        name: [curl, git, fish, fzf, tar, eza, bat, fastfetch]
+        name: [curl, git, fish, fzf, tar, eza, bat, fastfetch, tmux]
         state: present
         update_cache: true
       when: ansible_os_family == "Debian"
@@ -71,6 +71,7 @@
         - name: Refresh font cache
           ansible.builtin.command: fc-cache -f
           when: nerd_font_install.changed
+
 
     - name: Install nvim (non-Debian)
       become: true
