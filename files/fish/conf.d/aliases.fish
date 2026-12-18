@@ -8,6 +8,7 @@ if type -q eza
     alias l.="eza -a | grep -e '^\.'"
 end
 
+
 # File viewing
 if type -q bat
     alias cat='bat --paging=never'
@@ -26,9 +27,12 @@ alias diff='diff --color=auto'
 alias d ='nvim'
 
 # Git
-alias gs='git status'
 alias ga='git add'
 alias gc='git commit'
+alias gcb='git checkout -b'
+alias gb='git branch'
+alias gs='git switch'
+alias gm='git merge'
 alias gp='git push'
 alias gl='git log --oneline --graph --decorate'
 
